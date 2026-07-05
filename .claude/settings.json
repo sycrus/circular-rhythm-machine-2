@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir *)",
+      "Bash(npm install)",
+      "Bash(npm install *)",
+      "Bash(npm run dev)",
+      "Bash(npm run build)",
+      "Bash(npm run preview)",
+      "Bash(npm test)",
+      "Bash(npm test -- *)",
+      "Bash(npx tsc *)",
+      "Bash(npx vitest *)",
+      "Bash(npx vite *)",
+      "Bash(node *)",
+      "Bash(npm --version)",
+      "Bash(rm -rf node_modules)",
+      "Bash(rm -rf dist)",
+      "Bash(rm -rf .vite)",
+      "Bash(ls -la *)",
+      "Bash(wc -l *)",
+      "Write",
+      "Edit",
+      "Read"
+    ],
+    "ask": []
+  }
+}
