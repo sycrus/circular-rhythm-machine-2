@@ -46,6 +46,8 @@ describe('AppStore', () => {
     });
 
     it('togglePlay toggles isPlaying', () => {
+      expect(useAppStore.getState().isPlaying).toBe(true);
+      useAppStore.getState().togglePlay();
       expect(useAppStore.getState().isPlaying).toBe(false);
       useAppStore.getState().togglePlay();
       expect(useAppStore.getState().isPlaying).toBe(true);

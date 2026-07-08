@@ -6,11 +6,16 @@ export class OscOutput {
   private mappingLookup = new Map<string, string>();
 
   constructor(config: OscConfig) {
-    this.config = config;
+    this.config = { ...config };
+  }
+
+  updateConfig(updates: Partial<OscConfig>): void {
+    Object.assign(this.config, updates);
   }
 
   async connect(): Promise<void> {
     if (!this.config.enabled) return;
+    if (this.ws && this.ws.readyState === 1) return; // already connected
 
     return new Promise((resolve, reject) => {
       const url = `ws://${this.config.relayHost}:${this.config.relayPort}`;
@@ -57,8 +62,11 @@ export class OscOutput {
     time: number,
   ): void {
     const key = `${trackIndex}:${classifierLabel}`;
-    const address = this.mappingLookup.get(key);
-    if (!address) return;
+    let address = this.mappingLookup.get(key);
+    // Fall back to default address pattern when no explicit mapping exists
+    if (!address) {
+      address = `/crm/t${trackIndex}/${classifierLabel}`;
+    }
 
     this.send(address, [1.0], time);
   }

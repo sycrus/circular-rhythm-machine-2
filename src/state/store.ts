@@ -21,19 +21,41 @@ const DEFAULT_OSC_CONFIG: OscConfig = {
   oscPort: 9998,
 };
 
+const DEFAULT_CALIBRATION: CalibrationData = {
+  version: 2,
+  sweepMode: 'circular',
+  centerX: 0.5,
+  centerY: 0.5,
+  trackBoundaries: [0.15, 0.24, 0.33, 0.42, 0.51, 0.60, 0.69, 0.78],
+  timestamp: 0,
+};
+
+function loadCalibration(): CalibrationData | null {
+  try {
+    const raw = localStorage.getItem('crm2_calibration_v2');
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (data?.version === 2 && Array.isArray(data.trackBoundaries) && data.trackBoundaries.length === 8) {
+      return data as CalibrationData;
+    }
+  } catch { /* corrupted */ }
+  return null;
+}
+
 function createInitialState(): AppState {
   return {
     bpm: 120,
-    isPlaying: false,
+    isPlaying: true,
     sweepMode: 'circular',
     playheadPosition: 0,
     detectedObjects: [],
     cvProcessing: false,
     cvFps: 0,
-    calibration: null,
+    calibration: loadCalibration() ?? DEFAULT_CALIBRATION,
     cameraReady: false,
     cameraError: null,
     cameraDeviceId: null,
+    noCameraMode: false,
     classifierMode: 'color',
     colorBuckets: [...DEFAULT_COLOR_BUCKETS],
     shapeBuckets: [...DEFAULT_SHAPE_BUCKETS],
@@ -53,6 +75,11 @@ function createInitialState(): AppState {
     activeView: 'main',
     configPanelOpen: false,
     controlsVisible: true,
+    subdivisions: 4,
+    beatsPerBar: 4,
+    barsPerLoop: 4,
+    currentBar: 0,
+    currentBeat: 0,
   };
 }
 
@@ -69,6 +96,7 @@ interface AppActions {
   setCameraReady: (ready: boolean) => void;
   setCameraError: (error: string | null) => void;
   setCameraDeviceId: (id: string) => void;
+  setNoCameraMode: (enabled: boolean) => void;
   setClassifierMode: (mode: ClassifierMode) => void;
   setColorBuckets: (buckets: ColorBucket[]) => void;
   updateColorBucket: (label: string, updates: Partial<ColorBucket>) => void;
@@ -90,6 +118,10 @@ interface AppActions {
   setActiveView: (view: 'main' | 'calibration') => void;
   setConfigPanelOpen: (open: boolean) => void;
   setControlsVisible: (visible: boolean) => void;
+  setSubdivisions: (n: number) => void;
+  setBarsPerLoop: (n: number) => void;
+  setCurrentBar: (bar: number) => void;
+  setCurrentBeat: (beat: number) => void;
   // Selectors
   objectsByTrack: () => Map<number, DetectedObject[]>;
   canPlay: () => boolean;
@@ -113,6 +145,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setCameraReady: (ready) => set({ cameraReady: ready }),
   setCameraError: (error) => set({ cameraError: error }),
   setCameraDeviceId: (id) => set({ cameraDeviceId: id }),
+  setNoCameraMode: (enabled) => set({ noCameraMode: enabled }),
 
   setClassifierMode: (mode) => set({ classifierMode: mode }),
   setColorBuckets: (buckets) => set({ colorBuckets: buckets }),
@@ -195,6 +228,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setActiveView: (view) => set({ activeView: view }),
   setConfigPanelOpen: (open) => set({ configPanelOpen: open }),
   setControlsVisible: (visible) => set({ controlsVisible: visible }),
+  setSubdivisions: (n) => set({ subdivisions: Math.max(1, Math.min(16, n)) }),
+  setBarsPerLoop: (n) => set({ barsPerLoop: Math.max(1, Math.min(16, n)) }),
+  setCurrentBar: (bar) => set({ currentBar: bar }),
+  setCurrentBeat: (beat) => set({ currentBeat: beat }),
 
   objectsByTrack: () => {
     const groups = new Map<number, DetectedObject[]>();
@@ -210,6 +247,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   canPlay: () => {
     const s = get();
+    if (s.noCameraMode) return s.calibration !== null;
     return s.cameraReady && s.calibration !== null && !s.cameraError;
   },
 }));

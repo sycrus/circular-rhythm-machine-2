@@ -140,6 +140,7 @@ export interface AppState {
   cameraReady: boolean;
   cameraError: string | null;
   cameraDeviceId: string | null;
+  noCameraMode: boolean;
   classifierMode: ClassifierMode;
   colorBuckets: ColorBucket[];
   shapeBuckets: ShapeBucket[];
@@ -159,6 +160,11 @@ export interface AppState {
   activeView: 'main' | 'calibration';
   configPanelOpen: boolean;
   controlsVisible: boolean;
+  subdivisions: number;   // ticks per beat (4 = 16th notes in each beat)
+  beatsPerBar: number;    // quarter-note beats per bar (typically 4)
+  barsPerLoop: number;    // bars per loop cycle (typically 4)
+  currentBar: number;     // 0-based bar index within the loop
+  currentBeat: number;    // 0-based beat index within current bar
 }
 
 // ─── Render config ───

@@ -77,6 +77,53 @@ export function drawTrackLayer({ ctx, state, config }: LayerContext): void {
         ctx.lineWidth = 1;
         ctx.stroke();
       }
+
+      // Draw radial tick marks: quarter-note beats + 16th-note subdivisions
+      const outerR = trackBoundaries[trackBoundaries.length - 1] * scale;
+      const beats = state.beatsPerBar;          // 4 quarter notes per bar
+      const subdivs = state.subdivisions;        // 4 ticks within each beat (16th notes)
+      const totalTicks = beats * subdivs;        // 16 total
+
+      for (let t = 0; t < totalTicks; t++) {
+        const angle = (t / totalTicks) * TWO_PI;
+        const isBeat = t % subdivs === 0;        // quarter-note beat
+        const isBarStart = t === 0;              // bar downbeat
+
+        // Tick length: beats go full radius, subdivisions are shorter
+        const innerTickR = outerR - (isBeat ? 0 : outerR * 0.92);
+
+        ctx.beginPath();
+        ctx.moveTo(
+          cx + Math.cos(angle) * innerTickR,
+          cy + Math.sin(angle) * innerTickR,
+        );
+        ctx.lineTo(
+          cx + Math.cos(angle) * outerR,
+          cy + Math.sin(angle) * outerR,
+        );
+
+        if (isBarStart) {
+          ctx.strokeStyle = config.playheadColor + '99';  // bar 1 downbeat: brightest
+          ctx.lineWidth = 2.5;
+        } else if (isBeat) {
+          ctx.strokeStyle = config.playheadColor + '55';  // quarter-note beat
+          ctx.lineWidth = 1.5;
+        } else {
+          ctx.strokeStyle = config.playheadColor + '1F';  // 16th-note subdivision
+          ctx.lineWidth = 0.5;
+        }
+        ctx.stroke();
+      }
+
+      // Bar/beat label at the bar line (0° = 3 o'clock)
+      const labelR = outerR + 18;
+      const labelX = cx + Math.cos(0) * labelR;
+      const labelY = cy + Math.sin(0) * labelR;
+      ctx.font = 'bold 13px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = config.playheadColor + 'CC';
+      ctx.fillText(`${state.currentBar + 1}.${state.currentBeat + 1}`, labelX, labelY);
       break;
     }
 
@@ -214,6 +261,9 @@ export function drawObjectsLayer({ ctx, state, config }: LayerContext): void {
     const size = 6 + obj.confidence * 4;
     const strokeColor = config.trackColors[obj.trackIndex];
     const fillColor = getLabelColor(obj.classifierLabel);
+    const isSynthetic = obj.id < 0;
+
+    ctx.save();
 
     switch (obj.shapeLabel) {
       case 'circle':
@@ -221,16 +271,22 @@ export function drawObjectsLayer({ ctx, state, config }: LayerContext): void {
         ctx.arc(x, y, size, 0, TWO_PI);
         ctx.fillStyle = fillColor + 'B3';
         ctx.fill();
+        if (isSynthetic) {
+          ctx.setLineDash([4, 3]);
+        }
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = isSynthetic ? 2.5 : 2;
         ctx.stroke();
         break;
 
       case 'rectangle':
         ctx.fillStyle = fillColor + 'B3';
         ctx.fillRect(x - size, y - size, size * 2, size * 2);
+        if (isSynthetic) {
+          ctx.setLineDash([4, 3]);
+        }
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = isSynthetic ? 2.5 : 2;
         ctx.strokeRect(x - size, y - size, size * 2, size * 2);
         break;
 
@@ -242,8 +298,11 @@ export function drawObjectsLayer({ ctx, state, config }: LayerContext): void {
         ctx.closePath();
         ctx.fillStyle = fillColor + 'B3';
         ctx.fill();
+        if (isSynthetic) {
+          ctx.setLineDash([4, 3]);
+        }
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = isSynthetic ? 2.5 : 2;
         ctx.stroke();
         break;
 
@@ -256,10 +315,15 @@ export function drawObjectsLayer({ ctx, state, config }: LayerContext): void {
         ctx.closePath();
         ctx.fillStyle = fillColor + '80';
         ctx.fill();
+        if (isSynthetic) {
+          ctx.setLineDash([4, 3]);
+        }
         ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = isSynthetic ? 2.5 : 1.5;
         ctx.stroke();
     }
+
+    ctx.restore();
   }
 }
 
@@ -309,22 +373,43 @@ export function drawFlashLayer({ ctx, config }: LayerContext): void {
 // ─── Layer 6: Debug Overlay ───
 
 export function drawDebugLayer({ ctx, state }: LayerContext): void {
-  if (!state.debugMode) return;
+  if (!state.debugMode && !state.noCameraMode) return;
 
-  const lines = [
-    `FPS: ${Math.round(state.cvFps)}`,
-    `Objects: ${state.detectedObjects.length}`,
-    `Playhead: ${state.playheadPosition.toFixed(3)}`,
-    `Mode: ${state.sweepMode}`,
-    `MIDI: ${state.midiOutputDeviceId ? 'connected' : 'none'}`,
-  ];
+  const lines: string[] = [];
 
-  ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillRect(0, 0, 200, lines.length * 14 + 12);
+  if (state.noCameraMode) {
+    lines.push(
+      '═══ DEMO MODE ═══',
+      'Click canvas to place objects',
+      'Right-click to remove',
+      'D = toggle demo   C = clear all',
+      '',
+    );
+  }
+
+  if (state.debugMode) {
+    lines.push(
+      `FPS: ${Math.round(state.cvFps)}`,
+      `Objects: ${state.detectedObjects.length}`,
+      `Playhead: ${state.playheadPosition.toFixed(3)}`,
+      `Bar: ${state.currentBar + 1}/${state.barsPerLoop}  Beat: ${state.currentBeat + 1}/${state.beatsPerBar}`,
+      `Mode: ${state.sweepMode}`,
+      `MIDI: ${state.midiOutputDeviceId ? 'connected' : 'none'}`,
+      `OSC: ${state.oscEnabled ? `ws://${state.oscConfig.relayHost}:${state.oscConfig.relayPort}` : 'off'}`,
+    );
+  }
+
+  const lineHeight = 14;
+  const padding = 8;
+  const boxWidth = 260;
+  const boxHeight = lines.length * lineHeight + padding * 2;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillRect(0, 0, boxWidth, boxHeight);
 
   ctx.font = '11px monospace';
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = state.noCameraMode ? '#FFD93D' : '#fff';
   lines.forEach((line, i) => {
-    ctx.fillText(line, 6, 16 + i * 14);
+    ctx.fillText(line, padding, padding + 12 + i * lineHeight);
   });
 }
